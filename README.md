@@ -1,45 +1,43 @@
-# @accelerated-software-development/playwright-terminal-kit
+# @viaalink/playwright-terminal-kit
 
 Playwright testing library for CLI/TUI applications using **ttyd** and **tmux**.
 
+> Replaces the deprecated `@accelerated-software-development/playwright-terminal-kit` package.
+
 Features:
-- **Visual snapshot testing** - Capture and compare terminal states
+- **Text & pixel visual snapshot testing** - Compare terminal text snapshots (`SnapshotManager`) and Playwright `toHaveScreenshot` pixel baselines (`expectPixelSnapshot` / `assertTerminalPixelSnapshot`)
 - **Browser automation** - Test terminals via Playwright in real browsers
-- **WebSocket client** - Direct terminal communication for headless testing
+- **WebSocket client** - Built on `@viaalink/ttyd-client` using the real `ttyd` `/token` handshake and binary protocol
 - **tmux integration** - Deterministic terminal dimensions and state control
 - **Command injection** - Pass commands via URL parameters
 
 ## Installation
 
 ```bash
-npm install @accelerated-software-development/playwright-terminal-kit @playwright/test
+npm install @viaalink/playwright-terminal-kit @playwright/test
 # or
-pnpm add @accelerated-software-development/playwright-terminal-kit @playwright/test
+pnpm add @viaalink/playwright-terminal-kit @playwright/test
 # or
-bun add @accelerated-software-development/playwright-terminal-kit @playwright/test
+bun add @viaalink/playwright-terminal-kit @playwright/test
 ```
 
 ### Prerequisites
 
-- **ttyd** - Terminal emulator over HTTP ([installation](https://github.com/tsl0922/ttyd#installation))
+- **ttyd** - Download verified static builds from [viaalink/ttyd-builds](https://github.com/viaalink/ttyd-builds/releases) (or point `TTYD_BIN` / `binaryPath` at your binary)
 - **tmux** (optional) - For deterministic session control
 - **Playwright** - Browser automation
 
 ```bash
-# macOS
-brew install ttyd tmux
-
-# Ubuntu/Debian
-apt install ttyd tmux
-
-# Or download ttyd binary from:
-# https://github.com/tsl0922/ttyd/releases
+# Download verified static ttyd binary (Linux x86_64 example)
+curl -fsSL -o ~/.local/share/viaalink/bin/ttyd \
+  https://github.com/viaalink/ttyd-builds/releases/latest/download/ttyd.x86_64
+chmod +x ~/.local/share/viaalink/bin/ttyd
 ```
 
 ## Quick Start
 
 ```typescript
-import { test, expect } from '@accelerated-software-development/playwright-terminal-kit';
+import { test, expect } from '@viaalink/playwright-terminal-kit';
 
 test('CLI shows help', async ({ terminal }) => {
   await terminal.type('my-cli --help');

@@ -8,6 +8,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { join, dirname } from "path";
 import { createHash } from "crypto";
+import { expect, type Locator, type Page } from "@playwright/test";
+import type { PixelSnapshotOptions, PlaywrightTerminal } from "../client/playwright-terminal.js";
 import type { TerminalSnapshot } from "../server/tmux-session.js";
 import { normalizeTerminalOutput, replaceVariables, stripAnsi } from "../util/ansi.js";
 import type { SnapshotConfig } from "../config/schema.js";
@@ -328,5 +330,34 @@ export function createSnapshotManager(config: Partial<SnapshotConfig> = {}): Sna
   return new SnapshotManager({
     ...config,
     updateSnapshots: config.updateSnapshots || process.env.UPDATE_SNAPSHOTS === "1",
+  });
+}
+
+/**
+ * Assert a Playwright `toHaveScreenshot`-based pixel snapshot on a PlaywrightTerminal,
+ * Locator, or Page.
+ */
+export async function assertTerminalPixelSnapshot(
+  target: PlaywrightTerminal | Locator | Page,
+  name: string,
+  options: PixelSnapshotOptions = {}
+): Promise<void> {
+  if ("expectPixelSnapshot" in target && typeof target.expectPixelSnapshot === "function") {
+    await target.expectPixelSnapshot(name, options);
+    return;
+  }
+  const {
+    maxDiffPixelRatio = 0.015,
+    maxDiffPixels,
+    threshold,
+    animations = "disabled",
+    timeout,
+  } = options;
+  await expect(target as Page | Locator).toHaveScreenshot(name, {
+    maxDiffPixelRatio,
+    ...(maxDiffPixels !== undefined ? { maxDiffPixels } : {}),
+    ...(threshold !== undefined ? { threshold } : {}),
+    animations,
+    ...(timeout !== undefined ? { timeout } : {}),
   });
 }

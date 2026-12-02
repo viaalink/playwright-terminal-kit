@@ -5,9 +5,25 @@
  * @module client/playwright-terminal
  */
 
-import type { Page, Locator } from "@playwright/test";
+import { expect, type Page, type Locator } from "@playwright/test";
 import { stripAnsi, normalizeTerminalOutput } from "../util/ansi.js";
 import type { PlaywrightTerminalConfig, AuthConfig } from "../config/schema.js";
+
+/** Options for Playwright pixel screenshot assertions */
+export interface PixelSnapshotOptions {
+  /** Maximum allowed ratio of differing pixels (default: 0.015) */
+  maxDiffPixelRatio?: number;
+  /** Maximum allowed differing pixel count */
+  maxDiffPixels?: number;
+  /** Per-pixel color difference threshold (0..1) */
+  threshold?: number;
+  /** Animation handling (default: "disabled") */
+  animations?: "disabled" | "allow";
+  /** Capture the entire page instead of just the terminal screen locator */
+  fullPage?: boolean;
+  /** Timeout in ms */
+  timeout?: number;
+}
 
 /** Default terminal configuration */
 const DEFAULTS: PlaywrightTerminalConfig = {
@@ -372,15 +388,53 @@ export class PlaywrightTerminal {
   }
 
   /**
+   * Capture a PNG pixel screenshot of the terminal screen.
+   */
+  async takePixelSnapshot(options?: { path?: string; fullPage?: boolean }): Promise<Buffer> {
+    if (options?.fullPage) {
+      return this.page.screenshot({ path: options.path, animations: "disabled" });
+    }
+    return this.getScreenLocator().screenshot({ path: options?.path, animations: "disabled" });
+  }
+
+  /**
+   * Assert a Playwright `toHaveScreenshot` pixel snapshot against a committed baseline.
+   */
+  async expectPixelSnapshot(name: string, options: PixelSnapshotOptions = {}): Promise<void> {
+    const {
+      maxDiffPixelRatio = 0.015,
+      maxDiffPixels,
+      threshold,
+      animations = "disabled",
+      fullPage = false,
+      timeout,
+    } = options;
+    const screenshotOpts = {
+      maxDiffPixelRatio,
+      ...(maxDiffPixels !== undefined ? { maxDiffPixels } : {}),
+      ...(threshold !== undefined ? { threshold } : {}),
+      animations,
+      ...(timeout !== undefined ? { timeout } : {}),
+    };
+    if (fullPage) {
+      await expect(this.page).toHaveScreenshot(name, screenshotOpts);
+    } else {
+      await expect(this.getScreenLocator()).toHaveScreenshot(name, screenshotOpts);
+    }
+  }
+
+  /**
    * Get terminal dimensions from xterm.js if available.
    */
   async getDimensions(): Promise<{ cols: number; rows: number } | null> {
     try {
       return await this.page.evaluate(() => {
-        // Try to access xterm.js Terminal instance
+        const winTerm = (window as unknown as { term?: { cols: number; rows: number } }).term;
+        if (winTerm && typeof winTerm.cols === "number" && typeof winTerm.rows === "number") {
+          return { cols: winTerm.cols, rows: winTerm.rows };
+        }
         const terminals = document.querySelectorAll(".xterm");
         for (const el of terminals) {
-          // xterm.js stores terminal instance on element
           const term = (el as HTMLElement & { _terminal?: { cols: number; rows: number } })
             ._terminal;
           if (term) {

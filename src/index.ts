@@ -1,12 +1,12 @@
 /**
- * @asd-engineering/playwright-ttyd
+ * @viaalink/playwright-terminal-kit
  *
  * Playwright testing library for CLI/TUI applications using ttyd and tmux.
- * Provides visual snapshot testing, command injection, and deterministic terminal control.
+ * Provides text & pixel visual snapshot testing, command injection, and deterministic terminal control.
  *
  * @example
  * ```typescript
- * import { test, expect } from '@asd-engineering/playwright-ttyd';
+ * import { test, expect } from '@viaalink/playwright-terminal-kit';
  *
  * test('CLI shows help', async ({ terminal }) => {
  *   await terminal.type('my-cli --help');
@@ -40,7 +40,11 @@ export {
 } from "./server/process-manager.js";
 
 // Client components
-export { PlaywrightTerminal, type TerminalContent } from "./client/playwright-terminal.js";
+export {
+  PlaywrightTerminal,
+  type TerminalContent,
+  type PixelSnapshotOptions,
+} from "./client/playwright-terminal.js";
 export {
   WebSocketClient,
   createWebSocketClient,
@@ -74,6 +78,7 @@ export {
 export {
   SnapshotManager,
   createSnapshotManager,
+  assertTerminalPixelSnapshot,
   type SnapshotCompareResult,
 } from "./testing/snapshot.js";
 export { terminalMatchers, terminalAssert, extendExpect } from "./testing/matchers.js";
