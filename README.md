@@ -1,8 +1,11 @@
 # @viaalink/playwright-terminal-kit
 
-Playwright testing library for CLI/TUI applications using **ttyd** and **tmux**.
+Test CLI and TUI applications in a real browser terminal with Playwright, using **ttyd** and
+**tmux**. Maintained by [Viaalink](https://viaalink.com).
 
-> Replaces the deprecated `@accelerated-software-development/playwright-terminal-kit` package.
+> Formerly `@accelerated-software-development/playwright-terminal-kit`. Same API: replace the
+> package name in your `package.json` and imports. The old name is deprecated and its last
+> version (0.1.1) only re-exports this package.
 
 Features:
 - **Text & pixel visual snapshot testing** - Compare terminal text snapshots (`SnapshotManager`) and Playwright `toHaveScreenshot` pixel baselines (`expectPixelSnapshot` / `assertTerminalPixelSnapshot`)

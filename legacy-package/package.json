@@ -1,6 +1,6 @@
 {
   "name": "@accelerated-software-development/playwright-terminal-kit",
-  "version": "0.2.1",
+  "version": "0.1.1",
   "description": "Moved to @viaalink/playwright-terminal-kit. This package only re-exports it.",
   "type": "module",
   "main": "./index.js",
@@ -34,7 +34,7 @@
   },
   "author": "Viaalink <info@viaalink.com> (https://viaalink.com)",
   "license": "MIT",
-  "homepage": "https://www.npmjs.com/package/@viaalink/playwright-terminal-kit",
+  "homepage": "https://viaalink.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/viaalink/playwright-terminal-kit.git",
