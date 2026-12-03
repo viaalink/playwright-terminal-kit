@@ -22,7 +22,7 @@ jobs:
 
       - name: Check duplication in src (strict)
         run: >
-          npx --yes jscpd
+          npx --yes jscpd@4.3.0
           --min-lines 8
           --min-tokens 80
           --reporters console
@@ -31,7 +31,7 @@ jobs:
 
       - name: Check duplication in tests
         run: >
-          npx --yes jscpd
+          npx --yes jscpd@4.3.0
           --min-lines 10
           --min-tokens 100
           --reporters console
@@ -40,7 +40,7 @@ jobs:
 
       - name: Check global duplication guardrail
         run: >
-          npx --yes jscpd
+          npx --yes jscpd@4.3.0
           --min-lines 8
           --min-tokens 80
           --reporters console
