@@ -1,6 +1,6 @@
 {
-  "name": "@accelerated-software-development/playwright-terminal-kit",
-  "version": "0.2.0",
+  "name": "@viaalink/playwright-terminal-kit",
+  "version": "0.3.0",
   "description": "Playwright testing library for CLI/TUI applications using ttyd and tmux",
   "type": "module",
   "main": "./dist/index.js",
@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],
@@ -41,12 +42,13 @@
     "cli",
     "testing",
     "snapshot",
-    "e2e"
+    "e2e",
+    "viaalink"
   ],
-  "author": "ASD Engineering",
+  "author": "Viaalink <info@viaalink.com> (https://viaalink.com)",
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "publishConfig": {
     "access": "public",
@@ -54,14 +56,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/asd-engineering/playwright-terminal-kit.git"
+    "url": "git+https://github.com/viaalink/playwright-terminal-kit.git"
   },
   "bugs": {
-    "url": "https://github.com/asd-engineering/playwright-terminal-kit/issues"
+    "url": "https://github.com/viaalink/playwright-terminal-kit/issues"
   },
-  "homepage": "https://github.com/asd-engineering/playwright-terminal-kit#readme",
+  "homepage": "https://viaalink.com",
   "dependencies": {
-    "ws": "^8.18.0",
+    "@viaalink/ttyd-client": "^0.1.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {

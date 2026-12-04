@@ -228,7 +228,11 @@ async function killProcessTree(pid: number, gentleMs: number, killGroup: boolean
     // Process may have exited
   }
 
-  await sleep(gentleMs);
+  const deadline = Date.now() + gentleMs;
+  while (Date.now() < deadline && isAlive(pid)) {
+    await sleep(50);
+  }
+  if (!isAlive(pid)) return;
 
   // Send SIGKILL
   try {

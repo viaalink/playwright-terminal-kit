@@ -1,11 +1,12 @@
 /**
  * WebSocket client for direct terminal communication with ttyd.
- * Bypasses the browser for headless command execution.
+ * Built on `@viaalink/ttyd-client` using the real ttyd binary protocol and
+ * `/token` + `AuthToken` handshake.
  *
  * @module client/websocket-client
  */
 
-import WebSocket from "ws";
+import { TtydSession } from "@viaalink/ttyd-client";
 import { stripAnsi } from "../util/ansi.js";
 import { keyToBytes } from "../util/key-codes.js";
 import type { WebSocketClientConfig } from "../config/schema.js";
@@ -19,16 +20,6 @@ const DEFAULTS: Omit<WebSocketClientConfig, "server"> = {
 
 /** Simple sleep helper */
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-/** ttyd message types */
-enum TtydMsgType {
-  OUTPUT = "0",
-  INPUT = "1",
-  SET_WINDOW_SIZE = "2",
-  PAUSE = "3",
-  RESUME = "4",
-  JSON_DATA = "6",
-}
 
 /**
  * Command execution result.
@@ -45,27 +36,13 @@ export interface ExecuteResult {
 /**
  * WebSocket client for ttyd terminal interaction.
  *
- * @example
- * ```typescript
- * const client = new WebSocketClient({
- *   server: 'http://localhost:7681',
- *   username: 'user',
- *   password: 'pass'
- * });
- *
- * await client.connect();
- *
- * const result = await client.execute('echo hello');
- * console.log(result.output); // "hello"
- *
- * await client.disconnect();
- * ```
+ * Delegates all ttyd protocol framing, `/token` fetching, and `AuthToken`
+ * handshake to `@viaalink/ttyd-client`.
  */
 export class WebSocketClient {
   private config: WebSocketClientConfig;
-  private ws: WebSocket | null = null;
+  private session: TtydSession | null = null;
   private outputBuffer = "";
-  private connected = false;
   private messageHandler: ((data: string) => void) | null = null;
 
   constructor(
@@ -77,87 +54,49 @@ export class WebSocketClient {
   }
 
   /**
-   * Connect to the ttyd WebSocket server.
+   * Connect to the ttyd WebSocket server using the full ttyd handshake.
    */
   async connect(): Promise<void> {
-    if (this.connected) return;
+    if (this.isConnected()) return;
 
-    return new Promise((resolve, reject) => {
-      const url = this.buildWsUrl();
-
-      // Set up headers for authentication
-      const headers: Record<string, string> = {};
-      if (this.config.username && this.config.password) {
-        const auth = Buffer.from(`${this.config.username}:${this.config.password}`).toString(
-          "base64"
-        );
-        headers.Authorization = `Basic ${auth}`;
-      }
-
-      this.ws = new WebSocket(url, undefined, { headers });
-
-      const timeout = setTimeout(() => {
-        if (!this.connected) {
-          this.ws?.close();
-          reject(new Error(`Connection timeout after ${this.config.connectTimeoutMs}ms`));
-        }
-      }, this.config.connectTimeoutMs);
-
-      this.ws.on("open", () => {
-        clearTimeout(timeout);
-        this.connected = true;
-        this.setupMessageHandling();
-        resolve();
-      });
-
-      this.ws.on("error", (err) => {
-        clearTimeout(timeout);
-        reject(err);
-      });
-
-      this.ws.on("close", () => {
-        this.connected = false;
-        this.ws = null;
-      });
+    const basePath = this.normalizeBasePath(this.config.path);
+    const session = new TtydSession({
+      url: this.config.server,
+      basePath,
+      auth:
+        this.config.username !== undefined && this.config.password !== undefined
+          ? { username: this.config.username, password: this.config.password }
+          : undefined,
+      connectTimeoutMs: this.config.connectTimeoutMs,
     });
+
+    session.on("output", (text: string) => {
+      this.outputBuffer += text;
+      this.messageHandler?.(text);
+    });
+
+    this.session = session;
+    await session.connect();
   }
 
   /**
    * Disconnect from the server.
    */
   async disconnect(): Promise<void> {
-    if (!this.ws) return;
-
-    return new Promise((resolve) => {
-      this.ws!.once("close", () => {
-        this.ws = null;
-        this.connected = false;
-        resolve();
-      });
-
-      this.ws!.close();
-
-      // Force resolve after timeout
-      setTimeout(() => {
-        this.ws = null;
-        this.connected = false;
-        resolve();
-      }, 1000);
-    });
+    if (!this.session) return;
+    await this.session.close();
+    this.session = null;
   }
 
   /**
    * Check if connected.
    */
   isConnected(): boolean {
-    return this.connected && this.ws?.readyState === WebSocket.OPEN;
+    return this.session?.isConnected ?? false;
   }
 
   /**
    * Execute a command and wait for output.
-   *
-   * @param command - Command to execute
-   * @param options - Execution options
    */
   async execute(
     command: string,
@@ -169,40 +108,39 @@ export class WebSocketClient {
       throw new Error("Not connected. Call connect() first.");
     }
 
-    // Clear output buffer
     this.outputBuffer = "";
+    this.sendInput(command + "\r");
 
-    // Send command
-    this.sendInput(command + "\n");
-
-    // Wait for output to stabilize (idle detection)
     let lastOutput = "";
     let lastChangeTime = Date.now();
     const startTime = Date.now();
+    let matchedPrompt = false;
 
     while (Date.now() - startTime < idleTimeoutMs * 2) {
-      await sleep(100);
+      await sleep(50);
 
       if (this.outputBuffer !== lastOutput) {
         lastOutput = this.outputBuffer;
         lastChangeTime = Date.now();
 
-        // Check for prompt if specified
         if (waitForPrompt) {
           const content = stripAnsi(this.outputBuffer);
           if (typeof waitForPrompt === "string") {
-            if (content.includes(waitForPrompt)) break;
-          } else {
-            if (waitForPrompt.test(content)) break;
+            if (content.includes(waitForPrompt)) {
+              matchedPrompt = true;
+              break;
+            }
+          } else if (waitForPrompt.test(content)) {
+            matchedPrompt = true;
+            break;
           }
         }
       } else if (Date.now() - lastChangeTime >= idleTimeoutMs) {
-        // No changes for idle timeout - consider complete
         break;
       }
     }
 
-    const timedOut = Date.now() - lastChangeTime < idleTimeoutMs;
+    const timedOut = waitForPrompt ? !matchedPrompt : Date.now() - lastChangeTime < idleTimeoutMs;
 
     return {
       output: stripAnsi(this.outputBuffer),
@@ -213,35 +151,27 @@ export class WebSocketClient {
 
   /**
    * Send raw input to the terminal.
-   *
-   * @param data - Data to send
    */
   sendInput(data: string): void {
-    if (!this.isConnected()) {
+    if (!this.session || !this.isConnected()) {
       throw new Error("Not connected");
     }
-
-    // ttyd expects: message_type + data
-    const msg = TtydMsgType.INPUT + data;
-    this.ws!.send(msg);
+    this.session.write(data);
   }
 
   /**
-   * Send a key by name.
-   *
-   * @param key - Key name (e.g., "Tab", "Ctrl+C", "Enter")
+   * Send a key by name (e.g., "Tab", "Ctrl+C", "Enter").
    */
   sendKey(key: string): void {
     const bytes = keyToBytes(key);
-    const data = String.fromCharCode(...bytes);
-    this.sendInput(data);
+    if (!this.session || !this.isConnected()) {
+      throw new Error("Not connected");
+    }
+    this.session.write(new Uint8Array(bytes));
   }
 
   /**
-   * Send multiple keys.
-   *
-   * @param keys - Array of key names
-   * @param delayMs - Delay between keys
+   * Send multiple keys with optional delay between them.
    */
   async sendKeys(keys: string[], delayMs = 50): Promise<void> {
     for (const key of keys) {
@@ -251,18 +181,43 @@ export class WebSocketClient {
   }
 
   /**
-   * Set terminal window size.
-   *
-   * @param cols - Column count
-   * @param rows - Row count
+   * Set terminal window size using ttyd's RESIZE_TERMINAL ('1') command.
    */
   setWindowSize(cols: number, rows: number): void {
-    if (!this.isConnected()) {
+    if (!this.session || !this.isConnected()) {
       throw new Error("Not connected");
     }
+    this.session.resize(cols, rows);
+  }
 
-    const msg = TtydMsgType.SET_WINDOW_SIZE + JSON.stringify({ cols, rows });
-    this.ws!.send(msg);
+  /**
+   * Pause PTY output flow control.
+   */
+  pause(): void {
+    if (!this.session || !this.isConnected()) {
+      throw new Error("Not connected");
+    }
+    this.session.pause();
+  }
+
+  /**
+   * Resume PTY output flow control.
+   */
+  resume(): void {
+    if (!this.session || !this.isConnected()) {
+      throw new Error("Not connected");
+    }
+    this.session.resume();
+  }
+
+  /**
+   * Wait until the terminal buffer contains the given text or regex.
+   */
+  async waitForText(pattern: string | RegExp, timeoutMs = 10000): Promise<string> {
+    if (!this.session) {
+      throw new Error("Not connected");
+    }
+    return this.session.waitForText(pattern, timeoutMs);
   }
 
   /**
@@ -284,6 +239,7 @@ export class WebSocketClient {
    */
   clearOutput(): void {
     this.outputBuffer = "";
+    this.session?.clearBuffer();
   }
 
   /**
@@ -293,65 +249,14 @@ export class WebSocketClient {
     this.messageHandler = handler;
   }
 
-  /**
-   * Build WebSocket URL from config.
-   */
-  private buildWsUrl(): string {
-    const serverUrl = new URL(this.config.server);
-    const protocol = serverUrl.protocol === "https:" ? "wss:" : "ws:";
-    const path = this.config.path.startsWith("/") ? this.config.path : `/${this.config.path}`;
-
-    return `${protocol}//${serverUrl.host}${path}`;
-  }
-
-  /**
-   * Set up message handling.
-   */
-  private setupMessageHandling(): void {
-    if (!this.ws) return;
-
-    this.ws.on("message", (data: Buffer | string) => {
-      const msg = data.toString();
-
-      if (msg.length < 1) return;
-
-      const type = msg[0];
-      const content = msg.slice(1);
-
-      switch (type) {
-        case TtydMsgType.OUTPUT:
-          this.outputBuffer += content;
-          this.messageHandler?.(content);
-          break;
-
-        case TtydMsgType.JSON_DATA:
-          // Handle JSON messages (window title, etc.)
-          // Could emit events here for title changes, etc.
-          break;
-
-        // Other message types can be handled as needed
-      }
-    });
+  private normalizeBasePath(path?: string): string {
+    if (!path || path === "/" || path === "/ws") return "";
+    return path.replace(/\/ws\/?$/, "").replace(/\/+$/, "");
   }
 }
 
 /**
  * Create a connected WebSocket client.
- *
- * @param config - Client configuration
- * @returns Connected client
- *
- * @example
- * ```typescript
- * const client = await createWebSocketClient({
- *   server: 'http://localhost:7681',
- *   username: 'user',
- *   password: 'pass'
- * });
- *
- * const result = await client.execute('ls');
- * await client.disconnect();
- * ```
  */
 export async function createWebSocketClient(
   config:

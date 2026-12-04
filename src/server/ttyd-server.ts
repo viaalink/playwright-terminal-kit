@@ -44,22 +44,22 @@ export interface TtydStartResult {
  * Find ttyd binary in common locations.
  */
 function findTtydBinary(customPath?: string): string | null {
-  // Check custom path first
+  // Check custom path or TTYD_BIN environment variable first
   if (customPath && existsSync(customPath)) {
     return customPath;
   }
+  if (process.env.TTYD_BIN && existsSync(process.env.TTYD_BIN)) {
+    return process.env.TTYD_BIN;
+  }
 
-  // Check common locations
+  // Check common Viaalink and system locations
   const paths = [
-    // Global installs
+    `${process.env.HOME}/.local/share/viaalink/bin/ttyd`,
+    `${process.env.HOME}/.local/share/asd/bin/ttyd`,
+    `${process.env.HOME}/.local/bin/ttyd`,
     "/usr/local/bin/ttyd",
     "/usr/bin/ttyd",
-    // Homebrew
     "/opt/homebrew/bin/ttyd",
-    // User local
-    `${process.env.HOME}/.local/bin/ttyd`,
-    `${process.env.HOME}/.local/share/asd/bin/ttyd`,
-    // Windows (via scoop/chocolatey)
     "C:\\ProgramData\\scoop\\shims\\ttyd.exe",
     "C:\\ProgramData\\chocolatey\\bin\\ttyd.exe",
   ];
@@ -127,7 +127,7 @@ export class TtydServer {
         url: "",
         pid: 0,
         error:
-          "ttyd binary not found. Install it via: brew install ttyd (macOS), apt install ttyd (Ubuntu), or download from https://github.com/tsl0922/ttyd/releases",
+          "ttyd binary not found. Download a verified static build from https://github.com/viaalink/ttyd-builds/releases (or set TTYD_BIN / binaryPath).",
       };
     }
 
@@ -156,10 +156,11 @@ export class TtydServer {
       args.push("--base-path", this.config.basePath);
     }
 
-    // Authentication
+    // Authentication — pass raw username:password (ttyd expects unencoded credentials,
+    // not URL-encoded strings; URL encoding is applied only in getAuthUrl()).
     if (this.config.auth) {
       const { username, password } = this.config.auth;
-      args.push("-c", `${encodeURIComponent(username)}:${encodeURIComponent(password)}`);
+      args.push("-c", `${username}:${password}`);
     }
 
     // Extra args
@@ -171,6 +172,10 @@ export class TtydServer {
     // Start daemon
     const pidFile = join(this.workDir, "ttyd.pid");
     const logFile = join(this.workDir, "ttyd.log");
+    const readinessBase =
+      this.config.basePath && this.config.basePath !== "/"
+        ? this.config.basePath.replace(/\/+$/, "")
+        : "";
 
     let result: DaemonResult;
     try {
@@ -181,7 +186,7 @@ export class TtydServer {
         pidFile,
         logFile,
         readiness: {
-          http: [`http://localhost:${port}/`],
+          http: [`http://localhost:${port}${readinessBase}/`],
           httpOptions: { timeoutMs: 15000, intervalMs: 200 },
         },
       });

@@ -72,8 +72,29 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Update npm for trusted publishing
-        run: npm install -g npm@latest
+      - name: Tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
 
+      # Trusted publishing uses OIDC - no NPM_TOKEN needed (npm >= 11.5.1).
+      # Configure at: npmjs.com -> Package Settings -> Trusted Publishers
+      - name: Update npm for trusted publishing
+        run: npm install -g npm@11
+
+      # A version published by hand (the first release of a new package name
+      # must be) is not published again; the tag still gets its GitHub release.
       - name: Publish to npm (Trusted Publishing via OIDC)
-        run: npm publish --provenance --access public
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "$NAME@$VERSION is already on npm; skipping publish" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            npm publish --provenance --access public
+          fi
+
+      - name: Create GitHub Release
+        uses: ncipollo/release-action@v1
+        with:
+          generateReleaseNotes: true
+          makeLatest: true
+          allowUpdates: true
