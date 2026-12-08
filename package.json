@@ -64,7 +64,7 @@
   "homepage": "https://viaalink.com",
   "dependencies": {
     "@viaalink/ttyd-client": "^0.1.0",
-    "zod": "^3.24.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
