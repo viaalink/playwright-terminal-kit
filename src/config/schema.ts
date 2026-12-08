@@ -72,7 +72,7 @@ export const TmuxSessionConfigSchema = z.object({
   cwd: z.string().optional(),
 
   /** Environment variables */
-  env: z.record(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
 });
 
 export type TmuxSessionConfig = z.infer<typeof TmuxSessionConfigSchema>;
@@ -185,7 +185,7 @@ export type ProcessManagerConfig = z.infer<typeof ProcessManagerConfigSchema>;
  */
 export const PlaywrightTtydConfigSchema = z.object({
   /** ttyd server settings */
-  ttyd: TtydServerConfigSchema.default({}),
+  ttyd: TtydServerConfigSchema.prefault({}),
 
   /** tmux session settings */
   tmux: TmuxSessionConfigSchema.optional(),
@@ -194,13 +194,13 @@ export const PlaywrightTtydConfigSchema = z.object({
   websocket: WebSocketClientConfigSchema.optional(),
 
   /** Playwright terminal settings */
-  terminal: PlaywrightTerminalConfigSchema.default({}),
+  terminal: PlaywrightTerminalConfigSchema.prefault({}),
 
   /** Snapshot comparison settings */
-  snapshot: SnapshotConfigSchema.default({}),
+  snapshot: SnapshotConfigSchema.prefault({}),
 
   /** Process manager settings */
-  processManager: ProcessManagerConfigSchema.default({}),
+  processManager: ProcessManagerConfigSchema.prefault({}),
 });
 
 export type PlaywrightTtydConfig = z.infer<typeof PlaywrightTtydConfigSchema>;
@@ -222,9 +222,7 @@ export function parseConfig(config: unknown): PlaywrightTtydConfig {
  * @param config - Configuration to parse
  * @returns Result with data or error
  */
-export function safeParseConfig(
-  config: unknown
-): z.SafeParseReturnType<unknown, PlaywrightTtydConfig> {
+export function safeParseConfig(config: unknown): z.ZodSafeParseResult<PlaywrightTtydConfig> {
   return PlaywrightTtydConfigSchema.safeParse(config);
 }
 
